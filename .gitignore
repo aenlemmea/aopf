@@ -7,3 +7,5 @@ go/
 .vim/
 .vscode/
 build/
+
+build.sh
