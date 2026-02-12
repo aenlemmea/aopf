@@ -1,0 +1,9 @@
+*.exe
+data/
+cache/
+go/
+.idea/
+.emacs/
+.vim/
+.vscode/
+build/
