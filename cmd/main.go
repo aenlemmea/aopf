@@ -5,18 +5,20 @@ import (
 )
 
 func main() {
-	width := 30
-	height := 20
 	cellSize := 25
 
-	grid := internal.NewGrid2D(width, height, true)
+	// Infinite sparse grid
+	grid := internal.NewGrid2D(true)
 
+	// Add a horizontal wall
 	for x := 5; x < 20; x++ {
 		n := internal.Node{X: x, Y: 10}
-		cell := grid.Get(n)
-		if cell != nil {
-			cell.Walkable = false
-		}
+
+		grid.Set(n, internal.Cell{
+			Walkable: false,
+			Cost:     1.0,
+			Custom:   internal.CellDefault,
+		})
 	}
 
 	visual := internal.NewVisual(grid, cellSize)

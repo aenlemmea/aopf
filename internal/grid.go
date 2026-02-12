@@ -18,30 +18,16 @@ type Cell struct {
 
 type Grid2D struct {
 	width, height int
-	grid          [][]Cell // TODO: Switch to 1D with offset calc.
+	//grid          [][]Cell // TODO: Switch to 1D with offset calc.
+	cells         map[Node]Cell
 	allowDiagonal bool
 }
 
-func NewGrid2D(width, height int, allowDiagonal bool) *Grid2D {
-	g := &Grid2D{
-		width:         width,
-		height:        height,
+func NewGrid2D(allowDiagonal bool) *Grid2D {
+	return &Grid2D{
+		cells:         make(map[Node]Cell),
 		allowDiagonal: allowDiagonal,
-		grid:          make([][]Cell, height),
 	}
-
-	for y := range height {
-		g.grid[y] = make([]Cell, width)
-		for x := range width {
-			g.grid[y][x] = Cell{
-				Walkable: true,
-				Cost:     1.0,
-				Custom:   CellDefault,
-			}
-		}
-	}
-
-	return g
 }
 
 func (g *Grid2D) InBounds(n Node) bool {
@@ -49,30 +35,31 @@ func (g *Grid2D) InBounds(n Node) bool {
 		n.Y >= 0 && n.Y < g.height
 }
 
-func (g *Grid2D) Get(n Node) *Cell {
-	if !g.InBounds(n) {
-		return nil
+func (g *Grid2D) Set(n Node, c Cell) {
+	g.cells[n] = c
+}
+
+func (g *Grid2D) Get(n Node) Cell {
+	cell, ok := g.cells[n]
+	if !ok {
+		return Cell{
+			Walkable: true,
+			Cost:     1.0,
+			Custom:   CellDefault,
+		}
 	}
-	return &g.grid[n.Y][n.X]
+	return cell
 }
 
 func (g *Grid2D) Passable(n Node) bool {
-	if !g.InBounds(n) {
-		return false
-	}
-	return g.grid[n.Y][n.X].Walkable
+	return g.Get(n).Walkable
 }
 
 func (g *Grid2D) Cost(from, to Node) float64 {
-	if !g.InBounds(to) {
-		return 0
-	}
+	base := g.Get(to).Cost
 
-	base := g.grid[to.Y][to.X].Cost
-
-	// Diagonal cost adjustment
 	if from.X != to.X && from.Y != to.Y {
-		return base * 1.41421356237 // sqrt(2)
+		return base * 1.41421356237
 	}
 
 	return base
@@ -93,7 +80,7 @@ func (g *Grid2D) Neighbors(n Node) []Node {
 
 	for _, d := range dirs4 {
 		next := Node{n.X + d.X, n.Y + d.Y}
-		if g.InBounds(next) && g.Passable(next) {
+		if g.Passable(next) {
 			neighbors = append(neighbors, next)
 		}
 	}
@@ -101,7 +88,7 @@ func (g *Grid2D) Neighbors(n Node) []Node {
 	if g.allowDiagonal {
 		for _, d := range dirs8 {
 			next := Node{n.X + d.X, n.Y + d.Y}
-			if g.InBounds(next) && g.Passable(next) {
+			if g.Passable(next) {
 				neighbors = append(neighbors, next)
 			}
 		}

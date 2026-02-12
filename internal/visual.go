@@ -4,10 +4,29 @@ import (
 	"fmt"
 	"image/color"
 	"log"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 )
+
+var (
+	walkableColor = color.RGBA{200, 200, 200, 255}
+	blockedColor  = color.RGBA{255, 252, 224, 255}
+	pathColor     = color.RGBA{255, 255, 255, 255}
+	startColor    = color.RGBA{0, 200, 0, 255}
+	goalColor     = color.RGBA{200, 0, 0, 255}
+)
+
+const (
+	screenWidth  = 1280
+	screenHeight = 720
+)
+
+type Camera struct {
+	X float64
+	Y float64
+}
 
 type Visual struct {
 	grid     *Grid2D
@@ -16,6 +35,8 @@ type Visual struct {
 	start Node
 	goal  Node
 	path  []Node
+
+	camera Camera
 
 	cellImage *ebiten.Image
 	op        ebiten.DrawImageOptions
@@ -28,6 +49,10 @@ func NewVisual(g *Grid2D, cellSize int) *Visual {
 		cellSize:  cellSize,
 		cellImage: img,
 	}
+}
+
+func (v *Visual) Layout(outsideWidth, outsideHeight int) (int, int) {
+	return screenWidth, screenHeight
 }
 
 func (v *Visual) SetStart(n Node) {
@@ -47,25 +72,59 @@ func (v *Visual) drawCell(screen *ebiten.Image, x, y int, clr color.Color) {
 
 	v.op.GeoM.Reset()
 	v.op.GeoM.Translate(
-		float64(x*v.cellSize),
-		float64(y*v.cellSize),
+		float64(x*v.cellSize)-v.camera.X,
+		float64(y*v.cellSize)-v.camera.Y,
 	)
 
 	screen.DrawImage(v.cellImage, &v.op)
 }
 
-func (v *Visual) Update() error {
-	return nil
+func (c *Camera) SnapTo(x, y int, cellSize int) {
+	worldX := float64(x * cellSize)
+	worldY := float64(y * cellSize)
+
+	c.X = worldX - float64(screenWidth)/2
+	c.Y = worldY - float64(screenHeight)/2
 }
 
-func (v *Visual) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return v.grid.width * v.cellSize,
-		v.grid.height * v.cellSize
+func (c *Camera) snapCenter(v *Visual) {
+	c.SnapTo(v.start.X, v.start.Y, v.cellSize)
+}
+
+func (v *Visual) Update() error {
+	speed := 10.0
+
+	if ebiten.IsKeyPressed(ebiten.KeyEscape) {
+		return ebiten.Termination
+	}
+
+	if ebiten.IsKeyPressed(ebiten.KeyW) {
+		v.camera.Y -= speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyS) {
+		v.camera.Y += speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyA) {
+		v.camera.X -= speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyD) {
+		v.camera.X += speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeySpace) {
+		v.camera.snapCenter(v)
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyEnter) {
+		path, _ := AStar(v.grid, v.start, v.goal)
+		v.SetPath(path)
+	}
+
+	return nil
 }
 
 func (v *Visual) Run() {
 	ebiten.SetWindowTitle("Pathfinding Sandbox")
 	ebiten.SetVsyncEnabled(false)
+	ebiten.SetWindowSize(1280, 720)
 
 	if err := ebiten.RunGame(v); err != nil {
 		log.Fatal(err)
@@ -75,43 +134,40 @@ func (v *Visual) Run() {
 // TODO: Explore DrawTriangles. Try vertex buffer.
 func (v *Visual) Draw(screen *ebiten.Image) {
 
-	for y := 0; y < v.grid.height; y++ {
-		for x := 0; x < v.grid.width; x++ {
+	screen.Fill(color.Black)
 
-			cell := v.grid.grid[y][x]
+	startX := int(math.Floor(v.camera.X / float64(v.cellSize)))
+	startY := int(math.Floor(v.camera.Y / float64(v.cellSize)))
 
-			var clr color.Color
+	endX := startX + screenWidth/v.cellSize + 2
+	endY := startY + screenHeight/v.cellSize + 2
 
-			if !cell.Walkable {
-				clr = color.RGBA{30, 30, 30, 255}
+	for y := startY; y < endY; y++ {
+		for x := startX; x < endX; x++ {
+
+			n := Node{X: x, Y: y}
+
+			if !v.grid.Passable(n) {
+				v.drawCell(screen, x, y, blockedColor)
 			} else {
-				clr = color.RGBA{200, 200, 200, 255}
+				v.drawCell(screen, x, y, walkableColor)
 			}
-
-			v.drawCell(screen, x, y, clr)
 		}
 	}
 
-	// Draw path
+	// Path
 	for _, n := range v.path {
-		v.drawCell(screen, n.X, n.Y, color.RGBA{255, 255, 255, 255})
+		v.drawCell(screen, n.X, n.Y, pathColor)
 	}
 
-	// Draw start
-	v.drawCell(screen, v.start.X, v.start.Y, color.RGBA{0, 200, 0, 255})
-
-	// Draw goal
-	v.drawCell(screen, v.goal.X, v.goal.Y, color.RGBA{200, 0, 0, 255})
-
-	// Draw FPS + TPS
-
-	fps := ebiten.ActualFPS()
-	tps := ebiten.ActualTPS()
+	v.drawCell(screen, v.start.X, v.start.Y, startColor)
+	v.drawCell(screen, v.goal.X, v.goal.Y, goalColor)
 
 	debugText := fmt.Sprintf(
-		"[FPS]: %.2f\n[TPS]: %.2f\n",
-		fps,
-		tps,
+		"[FPS]: %.2f\n[TPS]: %.2f",
+		ebiten.ActualFPS(),
+		ebiten.ActualTPS(),
 	)
+
 	ebitenutil.DebugPrint(screen, debugText)
 }
